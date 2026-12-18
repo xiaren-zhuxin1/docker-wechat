@@ -16,8 +16,19 @@ maximize_full() {
   wmctrl -i -r "$hex" -b add,maximized_vert,maximized_horz >/dev/null 2>&1 || true
 }
 
+find_main_window() {
+  for cand in $(xdotool search --name '^(微信|WeChat|Wechat|wechat|Weixin|weixin)$' 2>/dev/null); do
+    eval "$(xdotool getwindowgeometry --shell "$cand" 2>/dev/null)" || continue
+    if [ "${WIDTH:-0}" -gt 500 ]; then
+      echo "$cand"
+      return
+    fi
+  done
+  return 1
+}
+
 while :; do
-  wid=$(xdotool search --name '^(微信|WeChat|Wechat)$' 2>/dev/null | head -1) || wid=
+  wid=$(find_main_window 2>/dev/null) || wid=
   if [ -n "$wid" ]; then
     if xwininfo -id "$wid" 2>/dev/null | grep -q 'IsUnMapped'; then
       wmctrl -i -a "$(printf '0x%x' "$wid")" >/dev/null 2>&1 || true

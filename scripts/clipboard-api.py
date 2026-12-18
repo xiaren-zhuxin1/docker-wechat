@@ -70,11 +70,39 @@ def screen_size():
     return None
 
 
+def find_wechat_window():
+    """Return the largest matching WeChat window (ignore the tiny login dialog)."""
+    try:
+        ids = subprocess.check_output(
+            ["xdotool", "search", "--name", "^(微信|WeChat|Wechat|wechat|Weixin|weixin)$"],
+            env=xenv(), timeout=2,
+        ).split()
+    except Exception:
+        return None
+    best = None
+    best_area = 0
+    for raw in ids:
+        try:
+            wid = raw.decode()
+            geom = subprocess.check_output(
+                ["xdotool", "getwindowgeometry", "--shell", wid], env=xenv(), timeout=2
+            ).decode()
+            vals = dict(line.split("=", 1) for line in geom.splitlines() if "=" in line)
+            width = int(vals.get("WIDTH", "0") or 0)
+            height = int(vals.get("HEIGHT", "0") or 0)
+            area = width * height
+            if width > 500 and area > best_area:
+                best, best_area = wid, area
+        except Exception:
+            continue
+    return best
+
+
 def maximize_wechat(target_w=None, target_h=None):
     try:
-        wid = subprocess.check_output(
-            ["xdotool", "search", "--name", "^(微信|WeChat|Wechat)$"], env=xenv(), timeout=2
-        ).split()[0].decode()
+        wid = find_wechat_window()
+        if not wid:
+            return
         hexid = f"0x{int(wid):x}"
         geom = subprocess.check_output(
             ["xdotool", "getwindowgeometry", "--shell", wid], env=xenv(), timeout=2
@@ -336,5 +364,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    port = int(os.environ.get("WECHAT_WEB_CLIP_PORT", "6090"))
+    port = int(os.environ.get("WECHAT_WEB_CLIP_PORT")
+               or os.environ.get("WECHAT_CLIP_PORT")
+               or "6090")
     ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
