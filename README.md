@@ -1,5 +1,32 @@
-# docker-wechat
-在docker里运行wechat，可以通过web或者VNC访问wechat
+# docker-wechat（wetypex 分支）
+
+在 Docker 里运行微信 Linux 版，浏览器即开即用：**微信输入法（WeTypeX）中文输入、1:1 物理像素清晰适配、剪贴板文本/图片直通、HTTPS 登录认证**。
+
+基于 [RICwang/docker-wechat](https://github.com/RICwang/docker-wechat)（jlesage baseimage-gui）深度定制，本 README 覆盖上游内容，`wetypex` 分支的完整改动见下方[「本 fork 的改动」](#本-fork-的改动wetypex-分支)。
+
+## 快速开始
+
+```bash
+git clone https://github.com/xiaren-zhuxin1/docker-wechat.git
+cd docker-wechat
+cp .env.example .env        # 编辑填 VNC_PASSWORD / WEB_PASSWORD
+mkdir -p config
+docker compose up -d --build
+# 浏览器打开 https://<主机>:5800/
+```
+
+登录 jlesage 页面（`WEB_USER` / `WEB_PASSWORD`）后 VNC 密码自动填入；微信扫码登录一次，数据持久化在 `./config/`，升级镜像无需重新扫码。
+
+## 升级微信客户端
+
+微信 Linux 版没有自升级通道；本仓库构建时自动从[官网](https://linux.weixin.qq.com/)解析**最新** deb。升级 = 重建镜像 + 重建容器：
+
+```bash
+docker compose build --pull   # --pull 同时更新基础镜像
+docker compose up -d
+```
+
+聊天记录、登录态都在 `./config/` 卷里，升级后不用重新扫码。CI 也会每天检查新版本并自动构建镜像（见下文 CI）。
 
 # 平台支持
 镜像构建支持 `linux/amd64` 和 `linux/arm64`。构建时会从[微信 Linux 版官网](https://linux.weixin.qq.com/)解析当前架构对应的最新 deb 下载链接。官网同时提供 LoongArch deb，但当前使用的 GUI base image 暂无 LoongArch 平台镜像，因此暂不发布 LoongArch 镜像。
@@ -24,7 +51,7 @@
 |`SECURE_CONNECTION_CERTS_CHECK_INTERVAL`| 系统验证Web或VNC证书是否已更改的间隔时间（秒）。当检测到更改时，受影响的服务会自动重启。值为`0`时禁用检查。 | `60` |
 |`VNC_PASSWORD`| 连接到应用程序GUI所需的密码。更多详情请参见[VNC密码](#vnc-password)部分。 | （无值） |
 
-# docker-compose.yml
+# 上游 docker-compose.yml（供参考，本 fork 用仓库里的 compose.yml + .env）
 ```
 services:
   wechat:
@@ -48,7 +75,7 @@ services:
     privileged: true
 ```
 
-# docker run
+# 上游 docker run（供参考）
 ```
 docker run -d \
  --name wechat_container_demo \
@@ -150,6 +177,30 @@ docker compose up -d --build
 > 首次启动时 WeTypeX 运行时会从官方渠道下载（约 386 MB）到 `/config`；默认在后台下载，首次启动先使用 Fcitx5 拼音，下载完成后重启容器即可切到 WeTypeX。网络不可用时会保持拼音回退。首次启动时页面会显示提示；`GET /im` 也会返回 `runtime` 字段标识运行时是否就绪。
 
 浏览器所在电脑请切到系统英文键盘（macOS ABC / Windows US），中文输入交给页面里的 WeTypeX。
+
+## 中文输入（WeTypeX）用法
+
+1. 浏览器所在电脑切到**英文键盘**（Windows US / macOS ABC / Linux keyboard-us）——本机中文输入法会与远程 WeTypeX 冲突出现双候选；
+2. 点微信输入框，直接敲拼音，数字键选词；
+3. **中/英切换按 `Shift`**（WeTypeX 内部处理）；`Ctrl+Space` 已禁用。
+
+首次启动时运行时在后台下载，期间是 Fcitx5 拼音；日志出现 `input method profile: wetypex` 即已切换。
+
+## CI 与镜像发布
+
+`.github/workflows/docker-image.yml` 在 GitHub Actions 上运行：
+
+- **触发**：`wetypex` 分支相关文件变更、每天定时检查微信新版本、手动触发；
+- **产物**：多架构镜像（amd64 + arm64）发布到 GHCR：`ghcr.io/xiaren-zhuxin1/docker-wechat`（`latest` + 微信版本号 tag）；
+- **微信版本跟踪**：解析官网最新 deb 版本，与已发布镜像对比，**版本变化才构建推送**；也可手动 `workflow_dispatch` 强制重建（含基础镜像）；
+- **冒烟测试**：每次构建后在 amd64 与 arm64 上各起一个容器，验证 noVNC 注入（`__wxUI`/`wxResBox`）、`/fit` `/resolution` `/clip` 桥、输入法启动日志。
+
+用 GHCR 镜像免本地构建：
+
+```bash
+docker pull ghcr.io/xiaren-zhuxin1/docker-wechat:wetypex
+# compose.yml 中把 build 段注释掉、image 保持 xiaren-zhuxin1/docker-wechat:wetypex 或改成 GHCR 地址
+```
 
 ## 已知风险与排查
 

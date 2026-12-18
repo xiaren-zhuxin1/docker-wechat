@@ -1,5 +1,7 @@
 services:
   wechat:
+    # 默认使用本地构建的镜像；想直接用 CI 产物改成
+    # image: ghcr.io/xiaren-zhuxin1/docker-wechat:wetypex 并注释 build 段
     image: xiaren-zhuxin1/docker-wechat:wetypex
     build:
       context: .
