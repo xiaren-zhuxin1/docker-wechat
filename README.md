@@ -146,6 +146,13 @@ docker compose up -d --build
 
 浏览器所在电脑请切到系统英文键盘（macOS ABC / Windows US），中文输入交给页面里的 WeTypeX。
 
+## 已知风险与排查
+
+- **首次启动慢**：WeTypeX 运行时会从腾讯官方渠道下载约 386 MB；网络不可用会自动回退到 Fcitx5 拼音。
+- **bubblewrap 被 seccomp 拦截**：`docker compose logs` 中出现 `bwrap: setting up uid map: Permission denied` 时，WeTypeX 核心可能无法启动；可临时在 compose 中启用 `security_opt: [seccomp:unconfined]`（牺牲一部分容器隔离），再重启容器验证 `fcitx5-remote -n` 是否返回 `wetypex`。
+- **剪贴板**：本 fork 默认关闭 jlesage 的原生文本剪贴板同步，改用 `/clip` `/paste` 桥；若桥不可用，可删除 `WEB_HOST_CLIPBOARD_SYNC=0` 并临时移除注入脚本中的 Ctrl+C/Ctrl+V 监听。
+- **noVNC 版本**：注入脚本针对 jlesage `baseimage-gui:ubuntu-22.04-v4` 的 noVNC 1.7.0 页面测试；基础镜像升级后应重新检查 `patch-novnc.py` 的输出。
+
 ## 许可
 
 - 上游代码遵循其原始 Apache-2.0；

@@ -30,3 +30,7 @@ services:
       - ./config/xwechat_files:/root/xwechat_files
       - ./config/downloads:/root/downloads
     restart: unless-stopped
+    # 若日志出现 "bwrap: setting up uid map: Permission denied"，说明 Docker
+    # 默认 seccomp 阻止了 WeTypeX 的 user namespace 沙箱；可临时取消注释：
+    # security_opt:
+    #   - seccomp:unconfined
