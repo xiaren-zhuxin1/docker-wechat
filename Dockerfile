@@ -64,8 +64,11 @@ RUN set -eux; \
     rm -f /opt/noVNC/wetypex-widgets.html; \
     sed -i '/include \/var\/tmp\/nginx\/term\[\.\]conf;/a\	include /var/tmp/nginx/wetypex.conf;' \
         /opt/base/etc/nginx/default_site.conf; \
+    sed -i '/include \/var\/tmp\/nginx\/wetypex\.conf;/a\	include /var/tmp/nginx/wetypex-access.conf;' \
+        /opt/base/etc/nginx/default_site.conf; \
     grep -q 'window.__wxUI = UI;' /opt/noVNC/index.html; \
-    grep -q 'include /var/tmp/nginx/wetypex.conf;' /opt/base/etc/nginx/default_site.conf
+    grep -q 'include /var/tmp/nginx/wetypex.conf;' /opt/base/etc/nginx/default_site.conf; \
+    grep -q 'include /var/tmp/nginx/wetypex-access.conf;' /opt/base/etc/nginx/default_site.conf
 
 # ─── 启动脚本：dbus + fcitx5 + WeTypeX profile + wechat ────────────────
 COPY scripts/start-im.sh /usr/local/bin/start-im.sh

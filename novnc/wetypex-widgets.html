@@ -281,3 +281,34 @@
         });
       })();
     </script>
+    <script>
+      // Auto-fill the VNC password after the jlesage WebAuth login, matching
+      // the native wechat-linux-web flow. The endpoint is protected by nginx
+      // auth_request, so it is only reachable inside an authenticated session.
+      (function () {
+        let attempted = false;
+        async function autoFillVncPassword() {
+          if (attempted) return;
+          const input = document.getElementById('noVNC_password_input');
+          const block = document.getElementById('noVNC_password_block');
+          if (!input || !block) return;
+          if (block.classList.contains('noVNC_hidden')) return;
+          if (input.offsetParent === null) return;
+          if (input.value) return;
+          attempted = true;
+          try {
+            const res = await fetch('/vnc-password', {cache: 'no-store'});
+            if (!res.ok) return;
+            const data = await res.json();
+            if (!data.password) return;
+            input.value = data.password;
+            const btn = document.getElementById('noVNC_credentials_button');
+            if (btn) btn.click();
+            else if (input.form) input.form.requestSubmit();
+          } catch (e) {
+            // Manual entry remains available if the endpoint or auth fails.
+          }
+        }
+        setInterval(autoFillVncPassword, 600);
+      })();
+    </script>

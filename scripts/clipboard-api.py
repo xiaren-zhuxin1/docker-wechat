@@ -212,6 +212,15 @@ class Handler(BaseHTTPRequestHandler):
             body = json.dumps({"current": set_wetypex() or "unknown"}).encode()
             self._send(200, body, "application/json")
             return
+        if self.path == "/vnc-password":
+            # Only reachable through nginx's auth_request-protected location.
+            password = os.environ.get("VNC_PASSWORD", "")
+            if not password:
+                self._send(404, b"no vnc password")
+                return
+            body = json.dumps({"password": password}).encode()
+            self._send(200, body, "application/json")
+            return
         if self.path == "/resolution":
             mode = "auto"
             try:

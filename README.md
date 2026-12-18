@@ -116,8 +116,10 @@ https://youtu.be/1zqcNArcZBA
    - 微信最小化自动恢复；清理 `WM_NORMAL_HINTS` 高度限制后最大化，铺满虚拟屏。
 
 5. **运行配置与安全默认值**
-   - `SECURE_CONNECTION=1` + `WEB_AUTHENTICATION=1` 默认开启；
+   - `SECURE_CONNECTION=1` + `WEB_AUTHENTICATION=1` 默认开启（jlesage 的登录页认证，不是 HTTP Basic Auth）；
    - VNC 端口不对外发布；凭据经 `.env` 提供（见 `.env.example`）；
+   - nginx 默认只允许 loopback、RFC1918 私网和 `fd00::/8` 来源；需要公网访问时显式设置 `WETY_ALLOW_PUBLIC=1`，并自行做好主机防火墙；
+   - 登录后页面通过受认证保护的 `/vnc-password` 自动填入 VNC 密码并连接，和在原生方案中由 Caddy 自动带入 `password=` 的体验一致；自动填充失败时仍会显示 VNC 密码框供手动输入；
    - 以 `USER_ID=0`、`GROUP_ID=0`、`HOME=/root` 运行，微信数据卷才能写入 `/root/.xwechat` 等位置（上游同样要求 `USER_ID=0`）；
    - 与上游一致设置 `privileged: true`，否则 WeChat/WeTypeX 的 bubblewrap 沙箱无法创建 user namespace，WeTypeX 会回退到拼音。
 
@@ -129,7 +131,7 @@ https://youtu.be/1zqcNArcZBA
 | 分辨率 | 固定 1920×1080 | 浏览器物理像素 1:1 自适应 + 手动菜单 |
 | noVNC 页面 | 原版 jlesage 1.7 页面 | 注入 CSS/JS 插件（保留原有控制栏/音频/认证/文件管理），并补无损编码 |
 | 剪贴板 | 依赖基础镜像 | 自建 `/clip` `/paste` 桥（文本+图片） |
-| 安全默认 | 认证/HTTPS 需手动开 | 默认开启（容器仍需 privileged 才能跑 WeTypeX） |
+| 安全默认 | 认证/HTTPS 需手动开 | login 认证 + HTTPS + 私网 ACL + 自动 VNC 密码（容器仍需 privileged 才能跑 WeTypeX） |
 | 音频 | `WEB_AUDIO=1` | 同上游（已保留） |
 
 ## 使用
@@ -138,7 +140,7 @@ https://youtu.be/1zqcNArcZBA
 cp .env.example .env   # 填 VNC_PASSWORD / WEB_PASSWORD
 mkdir -p config
 docker compose up -d --build
-# 浏览器打开 https://<主机>:5800/，先在 jlesage 登录页输入 WEB_USER / WEB_PASSWORD，再按页面提示输入 .env 里的 VNC_PASSWORD
+# 浏览器打开 https://<主机>:5800/，在 jlesage 登录页输入 WEB_USER / WEB_PASSWORD；登录后会自动填入 VNC 密码并连接（失败时手动输入 .env 里的 VNC_PASSWORD）
 ```
 
 > `packages/` 内已附 `fcitx5-wetypex_3.0.3.697-3_amd64.deb`（仅适配层，不含腾讯原版运行时）。arm64 或想换版本时，可删除它并改用 `--build-arg WETYPEX_DEB_URL=<deb URL>`，或用 `WETYPEX_DEB_SHA256` 覆盖校验值；没有可用 deb 时构建会自动回退到 Fcitx5 拼音，镜像仍可启动。
