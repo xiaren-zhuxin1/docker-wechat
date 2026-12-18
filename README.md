@@ -138,7 +138,7 @@ https://youtu.be/1zqcNArcZBA
 cp .env.example .env   # 填 VNC_PASSWORD / WEB_PASSWORD
 mkdir -p config
 docker compose up -d --build
-# 浏览器打开 https://<主机>:5800/，先过 Basic Auth，再按页面提示输入 .env 里的 VNC_PASSWORD
+# 浏览器打开 https://<主机>:5800/，先在 jlesage 登录页输入 WEB_USER / WEB_PASSWORD，再按页面提示输入 .env 里的 VNC_PASSWORD
 ```
 
 > `packages/` 内已附 `fcitx5-wetypex_3.0.3.697-3_amd64.deb`（仅适配层，不含腾讯原版运行时）。arm64 或想换版本时，可删除它并改用 `--build-arg WETYPEX_DEB_URL=<deb URL>`，或用 `WETYPEX_DEB_SHA256` 覆盖校验值；没有可用 deb 时构建会自动回退到 Fcitx5 拼音，镜像仍可启动。
