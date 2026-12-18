@@ -85,3 +85,63 @@ https://youtu.be/1zqcNArcZBA
     src="https://api.star-history.com/svg?repos=RICwang/docker-wechat&type=Date"
   />
 </picture>
+
+
+---
+
+# 本 fork 的改动（wetypex 分支）
+
+在 [RICwang/docker-wechat](https://github.com/RICwang/docker-wechat) 基础上的定制：
+
+## 新增
+
+1. **WeTypeX 中文输入法（amd64）**
+   - 构建时安装 `fcitx5-wetypex` deb（`packages/` 目录，不入库，见 `packages/README.md`）；
+   - arm64 构建自动回退到 Fcitx5 拼音；
+   - WeTypeX 官方运行时不随镜像分发，容器首次启动经 `fcitx5-wetypex-setup` 从腾讯官方渠道下载，缓存到 `/config` 持久卷；
+   - `Ctrl+Space` 切换热键禁用，WeTypeX 内部用 `Shift` 切中/英，避免双候选。
+
+2. **1:1 清晰度适配（`/fit`）**
+   - 定制 noVNC 页面按浏览器物理像素（`innerWidth × devicePixelRatio`）动态设置 Xvnc 分辨率；
+   - 顶部「分辨率 ▾」菜单可手动切换，自动收起；
+   - rfb.js 补丁禁用 Tight/JPEG/H.264，固定无损编码列表。
+
+3. **剪贴板桥**
+   - 浏览器 `Ctrl+V` / `Ctrl+C` 自动同步文本和图片到远程 X CLIPBOARD；
+   - 与 jlesage 自带的主机剪贴板同步功能重叠，本 fork 默认依赖自建桥（保留 `WEB_HOST_CLIPBOARD_SYNC` 可用时亦可关闭自建桥）。
+
+4. **窗口看护**
+   - 微信最小化自动恢复；清理 `WM_NORMAL_HINTS` 高度限制后最大化，铺满虚拟屏。
+
+5. **安全默认值**
+   - `SECURE_CONNECTION=1` + `WEB_AUTHENTICATION=1` 默认开启；
+   - VNC 端口不对外发布；凭据经 `.env` 提供（见 `.env.example`）。
+
+## 与上游的差异
+
+| 项 | 上游 | 本分支 |
+|---|---|---|
+| 输入法 | 无集成 | WeTypeX + Fcitx5，含焦点/双候选修复 |
+| 分辨率 | 固定 1920×1080 | 浏览器物理像素 1:1 自适应 + 手动菜单 |
+| noVNC 页面 | 原版 | 定制 console.html + rfb.js.patch |
+| 剪贴板 | 依赖基础镜像 | 自建 `/clip` `/paste` 桥（文本+图片） |
+| 安全默认 | 认证/HTTPS 需手动开 | 默认开启 |
+| 音频 | `WEB_AUDIO=1` | 同上游（已保留） |
+
+## 使用
+
+```bash
+cp .env.example .env   # 填 VNC_PASSWORD / WEB_PASSWORD
+mkdir -p config
+docker compose up -d --build
+# 浏览器打开 https://<主机>:5800/
+```
+
+浏览器所在电脑请切到系统英文键盘（macOS ABC / Windows US），中文输入交给页面里的 WeTypeX。
+
+## 许可
+
+- 上游代码遵循其原始 Apache-2.0；
+- 本分支新增脚本以 MIT 发布（见 LICENSE 追加说明）；
+- WeTypeX 为第三方开源项目（MIT），其腾讯官方运行时遵循上游许可，不入库不分发；
+- 微信 Linux 客户端由构建时从官网下载，不在仓库内。

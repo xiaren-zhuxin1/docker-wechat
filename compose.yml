@@ -1,0 +1,30 @@
+services:
+  wechat:
+    image: xiaren-zhuxin1/docker-wechat:wetypex
+    build:
+      context: .
+      dockerfile: Dockerfile
+      platforms:
+        - linux/amd64
+    container_name: wechat_container
+    hostname: wechat
+    environment:
+      - LANG=zh_CN.UTF-8
+      - TZ=Asia/Shanghai
+      - VNC_PASSWORD=${VNC_PASSWORD:?set VNC_PASSWORD in .env}
+      - WEB_AUDIO=1
+      - WEB_AUTHENTICATION=1
+      - SECURE_CONNECTION=1
+      - WEB_AUTHENTICATION_USERNAME=${WEB_USER:-wechat}
+      - WEB_AUTHENTICATION_PASSWORD=${WEB_PASSWORD:?set WEB_PASSWORD in .env}
+      - WECHAT_CLIP_PORT=6090
+    ports:
+      # Web GUI（SECURE_CONNECTION=1 时为 HTTPS；HTTP 会重定向）
+      - "5800:5800"
+      # VNC 不对外发布；如需调试，取消下行注释并限制来源
+      # - "127.0.0.1:5900:5900"
+    volumes:
+      - ./config:/config
+      - ./config/xwechat_files:/root/xwechat_files
+      - ./config/downloads:/root/downloads
+    restart: unless-stopped
