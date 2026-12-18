@@ -17,7 +17,7 @@ maximize_full() {
 }
 
 while :; do
-  wid=$(xdotool search --name '^微信$' 2>/dev/null | head -1) || wid=
+  wid=$(xdotool search --name '^(微信|WeChat|Wechat)$' 2>/dev/null | head -1) || wid=
   if [ -n "$wid" ]; then
     if xwininfo -id "$wid" 2>/dev/null | grep -q 'IsUnMapped'; then
       wmctrl -i -a "$(printf '0x%x' "$wid")" >/dev/null 2>&1 || true

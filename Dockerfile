@@ -3,8 +3,6 @@ FROM ${BASE_IMAGE}
 
 ARG TARGETARCH
 ARG WECHAT_DOWNLOAD_PAGE="https://linux.weixin.qq.com/"
-ARG WETYPEPX_DEB=packages/fcitx5-wetypex_3.0.3.697-3_amd64.deb
-
 COPY scripts/resolve-wechat-download.sh /usr/local/bin/resolve-wechat-download
 RUN chmod +x /usr/local/bin/resolve-wechat-download
 
@@ -22,12 +20,13 @@ RUN set -eux; \
 # ─── WeTypeX 中文输入法（amd64 only；arm64 走 pinyin 回退）──────────────
 COPY packages/ /tmp/wetypex-packages/
 RUN set -eux; \
-    DEB="$(ls /tmp/wetypex-packages/fcitx5-wetypex_*_${TARGETARCH}.deb 2>/dev/null || true)"; \
+    ARCH="${TARGETARCH:-$(dpkg --print-architecture)}"; \
+    DEB="$(ls /tmp/wetypex-packages/fcitx5-wetypex_*_${ARCH}.deb 2>/dev/null || true)"; \
     if [ -n "$DEB" ]; then \
         apt-get update; \
         apt-get install -y --no-install-recommends \
             fcitx5 fcitx5-chinese-addons fcitx5-frontend-gtk3 fcitx5-frontend-qt5 \
-            libfcitx5-qt1 dbus-x11 xdotool wmctrl xclip x11-utils x11-xserver-utils \
+            libfcitx5-qt1 dbus dbus-x11 python3 xdotool wmctrl xclip x11-utils x11-xserver-utils \
             procps psmisc bubblewrap; \
         dpkg -i "$DEB" || apt-get -f install -y; \
         rm -rf /var/lib/apt/lists/*; \
@@ -36,36 +35,40 @@ RUN set -eux; \
         apt-get update; \
         apt-get install -y --no-install-recommends \
             fcitx5 fcitx5-chinese-addons fcitx5-frontend-gtk3 fcitx5-frontend-qt5 \
-            libfcitx5-qt1 dbus-x11 xdotool wmctrl xclip x11-utils x11-xserver-utils \
+            libfcitx5-qt1 dbus dbus-x11 python3 xdotool wmctrl xclip x11-utils x11-xserver-utils \
             procps psmisc; \
         rm -rf /var/lib/apt/lists/*; \
     fi; \
     rm -rf /tmp/wetypex-packages
 
-# ─── 定制 noVNC 页面（1:1 清晰度适配 + 输入法焦点修复 + 剪贴板桥）───────
-# jlesage/baseimage-gui ships noVNC under /opt/noVNC; console.html replaces its
-# index page and rfb.js.patch pins lossless encodings.
-COPY novnc/console.html /opt/noVNC/console.html
-COPY novnc/rfb.js.patch /tmp/rfb.js.patch
+# ─── 定制 jlesage noVNC：注入插件 + 无损编码 + 本地 API 路由 ───────────
+COPY novnc/wetypex-widgets.html /opt/noVNC/wetypex-widgets.html
+COPY scripts/patch-novnc.py /usr/local/bin/patch-novnc.py
+COPY scripts/11-wetypex-nginx.sh /etc/cont-init.d/11-wetypex-nginx.sh
 RUN set -eux; \
-    if [ -f /opt/noVNC/core/rfb.js ]; then \
-        if patch -d /opt/noVNC -p1 < /tmp/rfb.js.patch; then \
-            echo "rfb.js patched"; \
-        else \
-            echo "rfb.js.patch did not apply; keeping stock encoder list" >&2; \
-        fi; \
-    else \
-        echo "noVNC not at /opt/noVNC; keeping stock page" >&2; \
-    fi; \
-    rm -f /tmp/rfb.js.patch
+    chmod +x /usr/local/bin/patch-novnc.py /etc/cont-init.d/11-wetypex-nginx.sh; \
+    python3 /usr/local/bin/patch-novnc.py /opt/noVNC /opt/noVNC/wetypex-widgets.html; \
+    rm -f /opt/noVNC/wetypex-widgets.html; \
+    sed -i '/include \/var\/tmp\/nginx\/term\[\.\]conf;/a\	include /var/tmp/nginx/wetypex.conf;' \
+        /opt/base/etc/nginx/default_site.conf
 
 # ─── 启动脚本：dbus + fcitx5 + WeTypeX profile + wechat ────────────────
 COPY scripts/start-im.sh /usr/local/bin/start-im.sh
 COPY scripts/clipboard-api.py /usr/local/bin/clipboard-api.py
 COPY scripts/keep-wechat-visible.sh /usr/local/bin/keep-wechat-visible.sh
-RUN chmod +x /usr/local/bin/start-im.sh \
-              /usr/local/bin/clipboard-api.py \
-              /usr/local/bin/keep-wechat-visible.sh
+RUN set -eux; \
+    chmod +x /usr/local/bin/start-im.sh \
+             /usr/local/bin/clipboard-api.py \
+             /usr/local/bin/keep-wechat-visible.sh; \
+    mkdir -p /etc/services.d/wetypex-bridge /etc/services.d/wetypex-watchdog; \
+    printf '%s\n' '#!/bin/sh' 'exec /usr/bin/python3 /usr/local/bin/clipboard-api.py' \
+        > /etc/services.d/wetypex-bridge/run; \
+    printf '%s\n' '#!/bin/sh' 'exec /usr/local/bin/keep-wechat-visible.sh' \
+        > /etc/services.d/wetypex-watchdog/run; \
+    chmod +x /etc/services.d/wetypex-bridge/run /etc/services.d/wetypex-watchdog/run; \
+    touch /etc/services.d/wetypex-bridge/respawn /etc/services.d/wetypex-watchdog/respawn; \
+    touch /etc/services.d/wetypex-bridge/xvnc.dep /etc/services.d/wetypex-bridge/dbus.dep; \
+    touch /etc/services.d/wetypex-watchdog/xvnc.dep
 
 # 注入 IME 环境变量 + 禁用 jlesage 的主机剪贴板同步（与 /clip 桥冲突）
 RUN set-cont-env GTK_IM_MODULE fcitx \
@@ -73,9 +76,11 @@ RUN set-cont-env GTK_IM_MODULE fcitx \
     && set-cont-env XMODIFIERS '@im=fcitx' \
     && set-cont-env SDL_IM_MODULE fcitx \
     && set-cont-env GLFW_IM_MODULE fcitx \
+    && set-cont-env WECHAT_WEB_RESOLUTION_FILE /config/wechat-web-resolution-mode \
     && chmod -x /etc/cont-env.d/GTK_IM_MODULE /etc/cont-env.d/QT_IM_MODULE \
                 /etc/cont-env.d/XMODIFIERS /etc/cont-env.d/SDL_IM_MODULE \
-                /etc/cont-env.d/GLFW_IM_MODULE
+                /etc/cont-env.d/GLFW_IM_MODULE \
+                /etc/cont-env.d/WECHAT_WEB_RESOLUTION_FILE
 
 RUN printf '%s\n' '#!/bin/sh' \
         'exec /usr/local/bin/start-im.sh /usr/bin/wechat --ozone-platform=x11' \

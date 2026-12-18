@@ -102,13 +102,15 @@ https://youtu.be/1zqcNArcZBA
    - `Ctrl+Space` 切换热键禁用，WeTypeX 内部用 `Shift` 切中/英，避免双候选。
 
 2. **1:1 清晰度适配（`/fit`）**
-   - 定制 noVNC 页面按浏览器物理像素（`innerWidth × devicePixelRatio`）动态设置 Xvnc 分辨率；
+   - 不替换 jlesage 的 noVNC 页面，而是通过 `scripts/patch-novnc.py` 向 jlesage 的 `index.html` 注入插件，保留原有的 Web 认证、音频、文件管理、控制栏；
+   - 注入的脚本按浏览器物理像素（`innerWidth × devicePixelRatio`）动态调用 `/fit` 调整 Xvnc 分辨率；
    - 顶部「分辨率 ▾」菜单可手动切换，自动收起；
-   - rfb.js 补丁禁用 Tight/JPEG/H.264，固定无损编码列表。
+   - `scripts/patch-novnc.py` 同时把 noVNC 1.7 的编码列表改成无损优先（ZRLE/Hextile/RRE/Zlib/Raw），禁用 Tight/JPEG/H.264；
+   - 新增 `/etc/cont-init.d/11-wetypex-nginx.sh` 把 `/fit` `/resolution` `/im` `/clip*` `/paste*` 反代到容器内 `127.0.0.1:6090`。
 
 3. **剪贴板桥**
-   - 浏览器 `Ctrl+V` / `Ctrl+C` 自动同步文本和图片到远程 X CLIPBOARD；
-   - 与 jlesage 自带的主机剪贴板同步功能重叠，本 fork 默认依赖自建桥（保留 `WEB_HOST_CLIPBOARD_SYNC` 可用时亦可关闭自建桥）。
+   - 浏览器 `Ctrl+V` / `Ctrl+C` 自动同步文本和图片到远程 X CLIPBOARD（`/clip` `/paste`）；
+   - jlesage 自带的主机剪贴板同步（仅文本）与自建桥重叠，`compose.yml` 默认设置 `WEB_HOST_CLIPBOARD_SYNC=0`；如需使用基础镜像原生同步，可删除该环境变量并禁用本 fork 的客户端脚本。
 
 4. **窗口看护**
    - 微信最小化自动恢复；清理 `WM_NORMAL_HINTS` 高度限制后最大化，铺满虚拟屏。
@@ -123,7 +125,7 @@ https://youtu.be/1zqcNArcZBA
 |---|---|---|
 | 输入法 | 无集成 | WeTypeX + Fcitx5，含焦点/双候选修复 |
 | 分辨率 | 固定 1920×1080 | 浏览器物理像素 1:1 自适应 + 手动菜单 |
-| noVNC 页面 | 原版 | 定制 console.html + rfb.js.patch |
+| noVNC 页面 | 原版 jlesage 1.7 页面 | 注入 CSS/JS 插件（保留原有控制栏/音频/认证/文件管理），并补无损编码 |
 | 剪贴板 | 依赖基础镜像 | 自建 `/clip` `/paste` 桥（文本+图片） |
 | 安全默认 | 认证/HTTPS 需手动开 | 默认开启 |
 | 音频 | `WEB_AUDIO=1` | 同上游（已保留） |
@@ -133,15 +135,19 @@ https://youtu.be/1zqcNArcZBA
 ```bash
 cp .env.example .env   # 填 VNC_PASSWORD / WEB_PASSWORD
 mkdir -p config
+# 需要 WeTypeX（amd64）时，先把 fcitx5-wetypex deb 放进 packages/，见 packages/README.md
 docker compose up -d --build
 # 浏览器打开 https://<主机>:5800/
 ```
+
+> `packages/` 内的 deb 不在 git 跟踪范围内；没有放入 deb 时构建会自动回退到 Fcitx5 拼音，镜像仍可启动。
+> 首次启动时 WeTypeX 会从官方渠道下载运行时（约 386 MB）到 `/config`，网络不可用时会自动回退拼音。
 
 浏览器所在电脑请切到系统英文键盘（macOS ABC / Windows US），中文输入交给页面里的 WeTypeX。
 
 ## 许可
 
 - 上游代码遵循其原始 Apache-2.0；
-- 本分支新增脚本以 MIT 发布（见 LICENSE 追加说明）；
+- 本分支新增脚本同样以 Apache-2.0 发布（与上游 LICENSE 一致）；
 - WeTypeX 为第三方开源项目（MIT），其腾讯官方运行时遵循上游许可，不入库不分发；
 - 微信 Linux 客户端由构建时从官网下载，不在仓库内。

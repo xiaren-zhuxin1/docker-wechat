@@ -1,0 +1,283 @@
+<!-- WeChat Web widgets injected into jlesage noVNC index.html -->
+    <style>
+      #wxToast{position:fixed;top:52px;left:50%;transform:translateX(-50%);z-index:100002;max-width:70vw;padding:8px 12px;border-radius:6px;background:#222;color:#eee;border:1px solid #555;font:13px system-ui;box-shadow:0 4px 18px rgba(0,0,0,.5);display:none;pointer-events:none}
+      #wxToast.ok{border-color:#0a7d55}
+      #wxToast.err{border-color:#b33}
+    </style>
+    <script>
+      (function () {
+        function toast(msg, ok) {
+          let el = document.getElementById('wxToast');
+          if (!el) { el = document.createElement('div'); el.id = 'wxToast'; document.body.appendChild(el); }
+          el.textContent = msg;
+          el.className = ok ? 'ok' : 'err';
+          el.style.display = 'block';
+          clearTimeout(window.__wxToastTimer);
+          window.__wxToastTimer = setTimeout(() => { el.style.display = 'none'; }, 2600);
+        }
+        window.__wxToast = toast;
+
+        async function readClipboardPayload() {
+          if (navigator.clipboard && navigator.clipboard.read) {
+            try {
+              const items = await navigator.clipboard.read();
+              for (const item of items) {
+                const imageType = item.types.find(t => t.startsWith('image/'));
+                if (imageType) {
+                  const blob = await item.getType(imageType);
+                  if (blob && blob.size) return {kind: 'image', type: imageType, data: blob};
+                }
+              }
+            } catch (e) {}
+          }
+          const text = await navigator.clipboard.readText();
+          return {kind: 'text', text};
+        }
+
+        window.addEventListener('keydown', async function (e) {
+          if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+          const key = (e.key || '').toLowerCase();
+
+          if (key === 'v') {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            try {
+              if (!navigator.clipboard) throw new Error('浏览器不支持自动读取剪贴板');
+              const payload = await readClipboardPayload();
+              if (payload.kind === 'image') {
+                const r = await fetch('/paste-image', {
+                  method: 'POST',
+                  headers: {'Content-Type': payload.type},
+                  body: payload.data
+                });
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                toast('已粘贴图片到微信', true);
+                return;
+              }
+              if (!payload.text) throw new Error('剪贴板为空');
+              const r = await fetch('/paste', {
+                method: 'POST',
+                headers: {'Content-Type': 'text/plain;charset=UTF-8'},
+                body: payload.text
+              });
+              if (!r.ok) throw new Error('HTTP ' + r.status);
+              toast('已粘贴到微信', true);
+            } catch (err) {
+              toast('自动粘贴失败：' + err.message + '；请在站点设置里允许剪贴板读取', false);
+            }
+          }
+
+          if (key === 'c') {
+            setTimeout(async () => {
+              try {
+                const img = await fetch('/clip-image', {cache: 'no-store'});
+                if (img.ok) {
+                  const blob = await img.blob();
+                  if (blob.size && blob.type.startsWith('image/') &&
+                      navigator.clipboard && navigator.clipboard.write && window.ClipboardItem) {
+                    await navigator.clipboard.write([
+                      new ClipboardItem({[blob.type]: blob})
+                    ]);
+                    toast('图片已复制到本机剪贴板', true);
+                    return;
+                  }
+                }
+                const r = await fetch('/clip', {cache: 'no-store'});
+                const text = await r.text();
+                if (text && navigator.clipboard && navigator.clipboard.writeText) {
+                  await navigator.clipboard.writeText(text);
+                }
+              } catch (e) {
+                toast('复制到本机剪贴板失败：' + e.message + '；请在站点设置允许剪贴板写入', false);
+              }
+            }, 500);
+          }
+        }, true);
+      })();
+    </script>
+    <style>
+      #wxResBox{position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:100001;display:flex;align-items:center;gap:6px;opacity:.45;transition:opacity .18s ease}
+      #wxResBox:hover,#wxResBox.open{opacity:1}
+      #wxResToggle{background:rgba(27,27,27,.9);color:#eee;border:1px solid #555;border-radius:6px;padding:5px 9px;font:12px system-ui;cursor:pointer;white-space:nowrap}
+      #wxResSelect{display:none;background:#111;color:#eee;border:1px solid #555;border-radius:6px;padding:5px 6px;font:12px system-ui;box-shadow:0 4px 14px rgba(0,0,0,.45)}
+      #wxResBox.open #wxResSelect{display:block}
+    </style>
+    <div id="wxResBox">
+      <button id="wxResToggle" type="button" title="分辨率设置">分辨率 ▾</button>
+      <select id="wxResSelect">
+        <option value="auto">自动（清晰适配）</option>
+        <option value="1920x1019">大 1920×1019</option>
+        <option value="2560x1358">中 2560×1358</option>
+        <option value="3200x1700">小 3200×1700</option>
+      </select>
+    </div>
+    <script>
+      (function () {
+        const box = document.getElementById('wxResBox');
+        const toggle = document.getElementById('wxResToggle');
+        const sel = document.getElementById('wxResSelect');
+        let closeTimer = null;
+        let mode = 'auto';
+        let fitTimer = null;
+        let lastFit = '';
+        let firstFit = true;
+        let lastImeHint = 0;
+
+        function remoteCanvas() {
+          return document.querySelector('#noVNC_container canvas');
+        }
+        function focusRemote() {
+          try {
+            if (window.__wxUI && window.__wxUI.rfb) {
+              window.__wxUI.rfb.focus({preventScroll: true});
+              return;
+            }
+          } catch (e) {}
+          const c = remoteCanvas();
+          if (c) c.focus({preventScroll: true});
+        }
+        function releaseRemoteKeys() {
+          // noVNC releases all keys it believes are down on window blur.
+          window.dispatchEvent(new Event('blur'));
+        }
+        function closeBox() {
+          if (!box.classList.contains('open')) return;
+          box.classList.remove('open');
+          clearTimeout(closeTimer);
+          releaseRemoteKeys();
+          setTimeout(focusRemote, 0);
+        }
+        function openBox() {
+          box.classList.add('open');
+          clearTimeout(closeTimer);
+          setTimeout(() => sel.focus(), 0);
+        }
+
+        // Never focus noVNC's hidden textarea on a desktop: it is editable
+        // and makes the host OS IME pop candidate windows on top of the
+        // remote desktop. Keyboard events must stay on the VNC canvas.
+        const kbi = document.getElementById('noVNC_keyboardinput');
+        if (kbi) {
+          kbi.addEventListener('focus', () => {
+            if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return;
+            kbi.blur();
+            setTimeout(focusRemote, 0);
+          }, true);
+        }
+
+        // Host IME composition must not be forwarded to the remote WeTypeX.
+        // It causes duplicate candidates and key-up loss; tell the user to
+        // switch the host layout to a plain English keyboard instead.
+        function imeHint() {
+          const now = Date.now();
+          if (now - lastImeHint < 10000) return;
+          lastImeHint = now;
+          window.__wxToast?.('检测到本机输入法正在组字：请把电脑输入法切到英文键盘（Windows: Win+Space 选 US；macOS: 切到 ABC；Linux: keyboard-us），网页内由 WeTypeX 接管中英文', false);
+        }
+        window.addEventListener('compositionstart', imeHint, true);
+        window.addEventListener('keydown', (e) => {
+          if (e.isComposing || e.keyCode === 229 || e.key === 'Process') {
+            imeHint();
+            e.preventDefault();
+            e.stopImmediatePropagation();
+          }
+        }, true);
+
+        function fitSize() {
+          const dpr = window.devicePixelRatio || 1;
+          let w = Math.round(window.innerWidth * dpr);
+          let h = Math.round(window.innerHeight * dpr);
+          const maxW = 3840, maxH = 2160;
+          if (w > maxW || h > maxH) {
+            const s = Math.min(maxW / w, maxH / h);
+            w = Math.floor(w * s);
+            h = Math.floor(h * s);
+          }
+          w = Math.max(640, Math.min(4096, w));
+          h = Math.max(400, Math.min(2304, h));
+          return {w, h};
+        }
+
+        async function fitNow(force) {
+          if (mode !== 'auto') return;
+          const {w, h} = fitSize();
+          const size = w + 'x' + h;
+          if (!force && size === lastFit) return;
+          lastFit = size;
+          try {
+            const r = await fetch('/fit', {
+              method: 'POST',
+              headers: {'Content-Type': 'text/plain;charset=UTF-8'},
+              body: size
+            });
+            if (!r.ok) {
+              if (r.status === 409) mode = 'manual';
+              return;
+            }
+            const d = await r.json();
+            if (firstFit) {
+              firstFit = false;
+              window.__wxToast?.('已按浏览器像素适配：' + d.width + '×' + d.height + '（1:1 清晰）', true);
+            }
+          } catch (e) {
+            // network hiccup; next resize retries
+          }
+        }
+        function scheduleFit() {
+          clearTimeout(fitTimer);
+          fitTimer = setTimeout(() => fitNow(false), 350);
+        }
+
+        fetch('/resolution', {cache: 'no-store'})
+          .then(r => r.json())
+          .then(d => {
+            mode = d.mode || 'auto';
+            if ([...sel.options].some(o => o.value === mode)) sel.value = mode;
+            if (mode === 'auto') fitNow(true);
+          })
+          .catch(() => { if (mode === 'auto') fitNow(true); });
+
+        window.addEventListener('resize', scheduleFit);
+        window.addEventListener('orientationchange', scheduleFit);
+        if (window.visualViewport) window.visualViewport.addEventListener('resize', scheduleFit);
+
+        toggle.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (box.classList.contains('open')) closeBox(); else openBox();
+        });
+        box.addEventListener('mouseenter', () => clearTimeout(closeTimer));
+        box.addEventListener('mouseleave', () => {
+          if (box.classList.contains('open')) closeTimer = setTimeout(closeBox, 1400);
+        });
+        document.addEventListener('pointerdown', (e) => {
+          if (!box.contains(e.target)) closeBox();
+        }, true);
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') closeBox();
+        }, true);
+
+        sel.addEventListener('change', async () => {
+          mode = sel.value;
+          try {
+            const r = await fetch('/resolution', {
+              method: 'POST',
+              headers: {'Content-Type': 'text/plain;charset=UTF-8'},
+              body: mode
+            });
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            const d = await r.json();
+            if (mode === 'auto') {
+              lastFit = '';
+              await fitNow(true);
+              window.__wxToast?.('已切回清晰适配（浏览器像素 1:1）', true);
+            } else {
+              window.__wxToast?.('分辨率已切换：' + d.mode + '（手动画质会随缩放变软）', true);
+            }
+          } catch (e) {
+            window.__wxToast?.('分辨率切换失败：' + e.message, false);
+          } finally {
+            closeTimer = setTimeout(closeBox, 600);
+          }
+        });
+      })();
+    </script>

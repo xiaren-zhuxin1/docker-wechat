@@ -34,7 +34,10 @@ def wechat_bus_address():
             continue
         try:
             cmdline = (entry / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="ignore")
-            if "/opt/wechat/wechat" not in cmdline or "--ozone-platform=x11" not in cmdline:
+            if not (
+                cmdline.startswith("/opt/wechat/wechat")
+                or cmdline.startswith("/usr/bin/wechat")
+            ) or "--ozone-platform=x11" not in cmdline:
                 continue
             env = (entry / "environ").read_bytes().split(b"\0")
             for item in env:
@@ -70,7 +73,7 @@ def screen_size():
 def maximize_wechat(target_w=None, target_h=None):
     try:
         wid = subprocess.check_output(
-            ["xdotool", "search", "--name", "^微信$"], env=xenv(), timeout=2
+            ["xdotool", "search", "--name", "^(微信|WeChat|Wechat)$"], env=xenv(), timeout=2
         ).split()[0].decode()
         hexid = f"0x{int(wid):x}"
         geom = subprocess.check_output(

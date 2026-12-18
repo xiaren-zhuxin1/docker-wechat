@@ -1,0 +1,8 @@
+.git
+.github
+config
+.env
+__pycache__
+*.pyc
+*.pyo
+.DS_Store

@@ -21,8 +21,9 @@ mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/fcitx5"
 CFG="${XDG_CONFIG_HOME:-$HOME/.config}/fcitx5"
 
 if [ "$WETYPE_DEB_READY" = 1 ]; then
-    # WeTypeX runtime: download on first start unless already prepared on /config.
-    if ! fcitx5-wetypex-setup --check >/dev/null 2>&1; then
+    # WeTypeX runtime: download once into the persistent /config volume.
+    RUNTIME_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/fcitx5-wetypex/runtime"
+    if [ ! -f "$RUNTIME_DIR/manifest.txt" ]; then
         echo "[start-im] preparing WeTypeX runtime (first run downloads from Tencent)..." >&2
         fcitx5-wetypex-setup --download --accept-upstream-license >/dev/null 2>&1 || \
             echo "[start-im] WeTypeX runtime download failed; falling back to pinyin" >&2
@@ -75,24 +76,22 @@ PreloadInputMethod=True
 AutoSavePeriod=30
 CONFIG
 
-# Start a session D-Bus and Fcitx5 (XIM + DBus frontends).
-DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=/tmp/dbus-wechat}"
-if ! dbus-daemon --session --address="$DBUS_SESSION_BUS_ADDRESS" --fork 2>/dev/null; then
-    export DBUS_SESSION_BUS_ADDRESS
+# Use the base image's session D-Bus when available; otherwise start one.
+if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+    export DBUS_SESSION_BUS_ADDRESS="unix:path=/tmp/dbus-wetypex"
+    dbus-daemon --session --address="$DBUS_SESSION_BUS_ADDRESS" --fork 2>/dev/null || true
 fi
 export DBUS_SESSION_BUS_ADDRESS
-fcitx5 -d --enable xim >/tmp/fcitx5.log 2>&1 || true
-sleep 2
+
+# Start Fcitx5 once; the app service can be respawned without duplicating it.
+if ! pgrep -x fcitx5 >/dev/null 2>&1; then
+    fcitx5 -d --enable xim >/tmp/fcitx5.log 2>&1 || true
+    sleep 2
+fi
 
 if command -v fcitx5-remote >/dev/null 2>&1; then
     fcitx5-remote -s "$IM_DEFAULT" >/dev/null 2>&1 || true
     echo "[start-im] input method: $(fcitx5-remote -n 2>/dev/null || echo '?')" >&2
-fi
-
-# Clipboard + resolution API on loopback (proxied by the base image nginx).
-python3 /usr/local/bin/clipboard-api.py >/tmp/clipboard-api.log 2>&1 &
-if command -v wmctrl >/dev/null 2>&1; then
-    /usr/local/bin/keep-wechat-visible.sh >/tmp/watchdog.log 2>&1 &
 fi
 
 exec "$@"
