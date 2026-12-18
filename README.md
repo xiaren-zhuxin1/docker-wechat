@@ -110,6 +110,7 @@ https://youtu.be/1zqcNArcZBA
 
 3. **剪贴板桥**
    - 浏览器 `Ctrl+V` / `Ctrl+C` 自动同步文本和图片到远程 X CLIPBOARD（`/clip` `/paste`）；
+   - `Ctrl+Shift+V` 粘贴纯文本（跳过图片和富文本）；
    - jlesage 自带的主机剪贴板同步（仅文本）与自建桥重叠，`compose.yml` 默认设置 `WEB_HOST_CLIPBOARD_SYNC=0`；如需使用基础镜像原生同步，可删除该环境变量并禁用本 fork 的客户端脚本。
 
 4. **窗口看护**
@@ -119,7 +120,9 @@ https://youtu.be/1zqcNArcZBA
    - `SECURE_CONNECTION=1` + `WEB_AUTHENTICATION=1` 默认开启（jlesage 的登录页认证，不是 HTTP Basic Auth）；
    - VNC 端口不对外发布；凭据经 `.env` 提供（见 `.env.example`）；
    - nginx 默认只允许 loopback、RFC1918 私网和 `fd00::/8` 来源；需要公网访问时显式设置 `WETY_ALLOW_PUBLIC=1`，并自行做好主机防火墙；
-   - 登录后页面通过受认证保护的 `/vnc-password` 自动填入 VNC 密码并连接，和在原生方案中由 Caddy 自动带入 `password=` 的体验一致；自动填充失败时仍会显示 VNC 密码框供手动输入；
+   - 登录后页面通过受认证保护的 `/vnc-password` 自动填入 VNC 密码并连接，和在原生方案中由 Caddy 自动带入 `password=` 的体验一致；自动填充失败约 5 秒后会弹 toast 提示手动输入；
+   - 连接建立后自动把焦点交回远程画布，登录完即可直接打字；
+   - 自签证书可通过 `https://<主机>:5800/ca.crt` 下载导入系统信任库，消除浏览器告警（等同于原生方案的 `/ca.crt`）；
    - 以 `USER_ID=0`、`GROUP_ID=0`、`HOME=/root` 运行，微信数据卷才能写入 `/root/.xwechat` 等位置（上游同样要求 `USER_ID=0`）；
    - 与上游一致设置 `privileged: true`，否则 WeChat/WeTypeX 的 bubblewrap 沙箱无法创建 user namespace，WeTypeX 会回退到拼音。
 
@@ -144,7 +147,7 @@ docker compose up -d --build
 ```
 
 > `packages/` 内已附 `fcitx5-wetypex_3.0.3.697-3_amd64.deb`（仅适配层，不含腾讯原版运行时）。arm64 或想换版本时，可删除它并改用 `--build-arg WETYPEX_DEB_URL=<deb URL>`，或用 `WETYPEX_DEB_SHA256` 覆盖校验值；没有可用 deb 时构建会自动回退到 Fcitx5 拼音，镜像仍可启动。
-> 首次启动时 WeTypeX 运行时会从官方渠道下载（约 386 MB）到 `/config`；默认在后台下载，首次启动先使用 Fcitx5 拼音，下载完成后重启容器即可切到 WeTypeX。网络不可用时会保持拼音回退。
+> 首次启动时 WeTypeX 运行时会从官方渠道下载（约 386 MB）到 `/config`；默认在后台下载，首次启动先使用 Fcitx5 拼音，下载完成后重启容器即可切到 WeTypeX。网络不可用时会保持拼音回退。首次启动时页面会显示提示；`GET /im` 也会返回 `runtime` 字段标识运行时是否就绪。
 
 浏览器所在电脑请切到系统英文键盘（macOS ABC / Windows US），中文输入交给页面里的 WeTypeX。
 

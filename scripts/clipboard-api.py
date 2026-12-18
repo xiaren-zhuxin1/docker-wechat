@@ -48,6 +48,17 @@ def wechat_bus_address():
     return None
 
 
+def wetypex_runtime_ready():
+    """True when the WeTypeX runtime archive has been unpacked."""
+    candidates = []
+    data_home = os.environ.get("XDG_DATA_HOME")
+    if data_home:
+        candidates.append(Path(data_home) / "fcitx5-wetypex/runtime/manifest.txt")
+    candidates.append(Path("/config/xdg/data/fcitx5-wetypex/runtime/manifest.txt"))
+    candidates.append(Path.home() / ".local/share/fcitx5-wetypex/runtime/manifest.txt")
+    return any(p.exists() for p in candidates)
+
+
 def current_manual_mode():
     """Return the persisted manual mode, or None when auto/fit is active."""
     try:
@@ -209,7 +220,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/im":
-            body = json.dumps({"current": set_wetypex() or "unknown"}).encode()
+            body = json.dumps({
+                "current": set_wetypex() or "unknown",
+                "runtime": wetypex_runtime_ready(),
+            }).encode()
             self._send(200, body, "application/json")
             return
         if self.path == "/vnc-password":
@@ -260,7 +274,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if self.path == "/im":
-            body = json.dumps({"current": set_wetypex() or "unknown"}).encode()
+            body = json.dumps({
+                "current": set_wetypex() or "unknown",
+                "runtime": wetypex_runtime_ready(),
+            }).encode()
             self._send(200, body, "application/json")
             return
         if self.path == "/fit":

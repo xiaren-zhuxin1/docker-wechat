@@ -35,7 +35,7 @@
         }
 
         window.addEventListener('keydown', async function (e) {
-          if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+          if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
           const key = (e.key || '').toLowerCase();
 
           if (key === 'v') {
@@ -43,6 +43,20 @@
             e.stopImmediatePropagation();
             try {
               if (!navigator.clipboard) throw new Error('浏览器不支持自动读取剪贴板');
+              if (e.shiftKey) {
+                // Ctrl+Shift+V: paste as plain text only (strip images and
+                // rich formatting), for users who do not want rich content.
+                const text = await navigator.clipboard.readText();
+                if (!text) throw new Error('剪贴板为空');
+                const r = await fetch('/paste', {
+                  method: 'POST',
+                  headers: {'Content-Type': 'text/plain;charset=UTF-8'},
+                  body: text
+                });
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                toast('已粘贴纯文本到微信', true);
+                return;
+              }
               const payload = await readClipboardPayload();
               if (payload.kind === 'image') {
                 const r = await fetch('/paste-image', {
@@ -67,7 +81,7 @@
             }
           }
 
-          if (key === 'c') {
+          if (key === 'c' && !e.shiftKey) {
             setTimeout(async () => {
               try {
                 const img = await fetch('/clip-image', {cache: 'no-store'});
@@ -136,6 +150,7 @@
           const c = remoteCanvas();
           if (c) c.focus({preventScroll: true});
         }
+        window.__wxFocusRemote = focusRemote;
         function releaseRemoteKeys() {
           // noVNC releases all keys it believes are down on window blur.
           window.dispatchEvent(new Event('blur'));
@@ -237,6 +252,19 @@
           })
           .catch(() => { if (mode === 'auto') fitNow(true); });
 
+        // First-start hint: the WeTypeX runtime downloads in the background
+        // and the session starts with the pinyin fallback until it lands.
+        setTimeout(() => {
+          fetch('/im', {cache: 'no-store'})
+            .then(r => r.json())
+            .then(d => {
+              if (d.runtime === false) {
+                window.__wxToast?.('WeTypeX 运行时首次下载中（约 386 MB），当前为拼音输入；下载完成后重启容器即可切换', false);
+              }
+            })
+            .catch(() => {});
+        }, 2000);
+
         window.addEventListener('resize', scheduleFit);
         window.addEventListener('orientationchange', scheduleFit);
         if (window.visualViewport) window.visualViewport.addEventListener('resize', scheduleFit);
@@ -287,28 +315,54 @@
       // auth_request, so it is only reachable inside an authenticated session.
       (function () {
         let attempted = false;
+        let hinted = false;
+        let tries = 0;
+        function hintOnce() {
+          if (hinted) return;
+          hinted = true;
+          window.__wxToast?.('无法自动填入 VNC 密码，请手动输入 .env 中设置的 VNC_PASSWORD', false);
+        }
         async function autoFillVncPassword() {
-          if (attempted) return;
           const input = document.getElementById('noVNC_password_input');
           const block = document.getElementById('noVNC_password_block');
           if (!input || !block) return;
           if (block.classList.contains('noVNC_hidden')) return;
           if (input.offsetParent === null) return;
           if (input.value) return;
+          if (window.__wxUI && window.__wxUI.connected) return;
+          if (attempted) {
+            // Modal still visible after a fill attempt: the fetch failed or
+            // noVNC did not accept it yet. Nudge toward manual entry.
+            tries += 1;
+            if (tries >= 8) hintOnce();
+            return;
+          }
           attempted = true;
           try {
             const res = await fetch('/vnc-password', {cache: 'no-store'});
-            if (!res.ok) return;
+            if (!res.ok) { attempted = false; tries += 1; if (tries >= 8) hintOnce(); return; }
             const data = await res.json();
-            if (!data.password) return;
+            if (!data.password) { attempted = false; tries += 1; if (tries >= 8) hintOnce(); return; }
             input.value = data.password;
+            window.__wxToast?.('已自动填入 VNC 密码', true);
             const btn = document.getElementById('noVNC_credentials_button');
             if (btn) btn.click();
             else if (input.form) input.form.requestSubmit();
           } catch (e) {
-            // Manual entry remains available if the endpoint or auth fails.
+            attempted = false;
+            tries += 1;
+            if (tries >= 8) hintOnce();
           }
         }
         setInterval(autoFillVncPassword, 600);
+        // Focus the remote canvas as soon as the session is connected so the
+        // user can type right after the login / password dialogs close.
+        (function waitConnected() {
+          if (window.__wxUI && window.__wxUI.connected) {
+            setTimeout(() => { try { window.__wxFocusRemote?.(); } catch (e) {} }, 250);
+            return;
+          }
+          setTimeout(waitConnected, 500);
+        })();
       })();
     </script>

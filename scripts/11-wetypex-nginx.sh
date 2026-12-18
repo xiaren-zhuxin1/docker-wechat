@@ -21,6 +21,16 @@ location ~ ^/(fit|resolution|im|clip|clip-image|paste|paste-image|vnc-password)$
 CONF
 sed -i "s/__CLIP_PORT__/${CLIP_PORT}/g" /var/tmp/nginx/wetypex.conf
 
+# Serve the generated web certificate so users can import it into the OS trust
+# store and get rid of the self-signed warning (mirrors the native /ca.crt).
+cat > /var/tmp/nginx/wetypex-cert.conf <<'CONF'
+location = /ca.crt {
+	auth_request off;
+	default_type application/x-x509-ca-cert;
+	alias /config/certs/web-fullchain.pem;
+}
+CONF
+
 # Keep the same private-network exposure policy as the native Caddy setup.
 # Set WETY_ALLOW_PUBLIC=1 only when the host firewall / upstream proxy already
 # provides equivalent access control.
