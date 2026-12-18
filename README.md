@@ -141,6 +141,7 @@ docker compose up -d --build
 ```
 
 > `packages/` 内的 deb 不在 git 跟踪范围内；没有放入 deb 时构建会自动回退到 Fcitx5 拼音，镜像仍可启动。
+> 也可以用 `docker compose build --build-arg WETYPEX_DEB_URL=<deb URL>`（或 `docker build --build-arg ...`）在构建时下载并校验 WeTypeX deb（SHA-256 默认已写入 Dockerfile，可用 `WETYPEX_DEB_SHA256` 覆盖）。
 > 首次启动时 WeTypeX 会从官方渠道下载运行时（约 386 MB）到 `/config`，网络不可用时会自动回退拼音。
 
 浏览器所在电脑请切到系统英文键盘（macOS ABC / Windows US），中文输入交给页面里的 WeTypeX。

@@ -12,6 +12,8 @@ sha256sum packages/fcitx5-wetypex_3.0.3.697-3_amd64.deb
 ```
 
 - `Dockerfile` 在 `packages/` 里找到匹配 `TARGETARCH` 的 deb 时安装 WeTypeX；
-- 找不到时（例如 arm64 构建）自动回退到 Fcitx5 拼音；
+- 找不到时可用 `--build-arg WETYPEX_DEB_URL=<amd64 deb URL>`（可选配合
+  `WETYPEX_DEB_SHA256`）让构建自动下载并校验；
+- 都找不到时（例如 arm64 构建）自动回退到 Fcitx5 拼音；
 - WeTypeX 官方运行时（腾讯组件）不随镜像分发，容器首次启动会执行
   `fcitx5-wetypex-setup --download --accept-upstream-license` 从官方下载。

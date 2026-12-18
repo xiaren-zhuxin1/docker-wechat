@@ -3,6 +3,8 @@ FROM ${BASE_IMAGE}
 
 ARG TARGETARCH
 ARG WECHAT_DOWNLOAD_PAGE="https://linux.weixin.qq.com/"
+ARG WETYPEX_DEB_URL=""
+ARG WETYPEX_DEB_SHA256="2370801d28f0b210265a4739873d8a7089f2f2e9499051a7cd078caf911bc03c"
 COPY scripts/resolve-wechat-download.sh /usr/local/bin/resolve-wechat-download
 RUN chmod +x /usr/local/bin/resolve-wechat-download
 
@@ -22,6 +24,12 @@ COPY packages/ /tmp/wetypex-packages/
 RUN set -eux; \
     ARCH="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     DEB="$(ls /tmp/wetypex-packages/fcitx5-wetypex_*_${ARCH}.deb 2>/dev/null || true)"; \
+    if [ -z "$DEB" ] && [ "$ARCH" = "amd64" ] && [ -n "${WETYPEX_DEB_URL:-}" ]; then \
+        curl --fail --location --retry 5 --retry-delay 5 --connect-timeout 30 \
+            --output /tmp/wetypex.deb "$WETYPEX_DEB_URL"; \
+        echo "$WETYPEX_DEB_SHA256  /tmp/wetypex.deb" | sha256sum -c -; \
+        DEB=/tmp/wetypex.deb; \
+    fi; \
     if [ -n "$DEB" ]; then \
         apt-get update; \
         apt-get install -y --no-install-recommends \
@@ -29,6 +37,7 @@ RUN set -eux; \
             libfcitx5-qt1 dbus dbus-x11 python3 xdotool wmctrl xclip x11-utils x11-xserver-utils \
             procps psmisc bubblewrap; \
         dpkg -i "$DEB" || apt-get -f install -y; \
+        rm -f /tmp/wetypex.deb; \
         rm -rf /var/lib/apt/lists/*; \
     else \
         echo "WeTypeX deb not available for ${TARGETARCH}; installing pinyin fallback" >&2; \
