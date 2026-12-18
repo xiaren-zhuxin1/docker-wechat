@@ -100,7 +100,7 @@ PreeditEnabledByDefault=True
 AllowInputMethodForPassword=False
 ShowInputMethodInformation=True
 ShowFirstInputMethodInformation=True
-DefaultPageSize=7
+DefaultPageSize=9
 PreloadInputMethod=True
 AutoSavePeriod=30
 CONFIG

@@ -182,7 +182,7 @@ docker compose up -d --build
 
 1. 浏览器所在电脑切到**英文键盘**（Windows US / macOS ABC / Linux keyboard-us）——本机中文输入法会与远程 WeTypeX 冲突出现双候选；
 2. 点微信输入框，直接敲拼音，数字键选词；
-3. **中/英切换按 `Shift`**（WeTypeX 内部处理）；`Ctrl+Space` 已禁用。
+3. **中/英切换按 `Shift`**（WeTypeX 内部处理）；`Ctrl+Space` 已禁用；候选词每页 9 个。
 
 首次启动时运行时在后台下载，期间是 Fcitx5 拼音；日志出现 `input method profile: wetypex` 即已切换。
 
