@@ -34,8 +34,12 @@ RUN set -eux; \
         apt-get update; \
         apt-get install -y --no-install-recommends \
             fcitx5 fcitx5-chinese-addons fcitx5-frontend-gtk3 fcitx5-frontend-qt5 \
-            libfcitx5-qt1 dbus dbus-x11 python3 xdotool wmctrl xclip x11-utils x11-xserver-utils \
-            procps psmisc bubblewrap; \
+            libfcitx5-qt1 libimecore0 libimepinyin0 libc++1 libunwind8 libunwind-14 \
+            libqt5widgets5 libqt5network5 libqt5dbus5 libqt5svg5 libqt5webenginewidgets5 \
+            libjson-c5 libfontconfig1 fontconfig libwayland-client0 opencc wl-clipboard \
+            libnotify-bin pipewire-bin ffmpeg pkexec policykit-1 python3-fonttools python3-pil \
+            dbus dbus-x11 python3 xdotool wmctrl xclip x11-utils x11-xserver-utils \
+            util-linux procps psmisc bubblewrap; \
         dpkg -i "$DEB" || apt-get -f install -y; \
         rm -f /tmp/wetypex.deb; \
         rm -rf /var/lib/apt/lists/*; \
@@ -67,19 +71,27 @@ RUN set -eux; \
 COPY scripts/start-im.sh /usr/local/bin/start-im.sh
 COPY scripts/clipboard-api.py /usr/local/bin/clipboard-api.py
 COPY scripts/keep-wechat-visible.sh /usr/local/bin/keep-wechat-visible.sh
+COPY scripts/wx-service-env.sh /usr/local/bin/wx-service-env.sh
 RUN set -eux; \
     chmod +x /usr/local/bin/start-im.sh \
              /usr/local/bin/clipboard-api.py \
-             /usr/local/bin/keep-wechat-visible.sh; \
+             /usr/local/bin/keep-wechat-visible.sh \
+             /usr/local/bin/wx-service-env.sh; \
     mkdir -p /etc/services.d/wetypex-bridge /etc/services.d/wetypex-watchdog; \
-    printf '%s\n' '#!/bin/sh' 'exec /usr/bin/python3 /usr/local/bin/clipboard-api.py' \
+    printf '%s\n' '#!/bin/sh' \
+        '. /usr/local/bin/wx-service-env.sh' \
+        'exec /usr/bin/python3 /usr/local/bin/clipboard-api.py' \
         > /etc/services.d/wetypex-bridge/run; \
-    printf '%s\n' '#!/bin/sh' 'exec /usr/local/bin/keep-wechat-visible.sh' \
+    printf '%s\n' '#!/bin/sh' \
+        '. /usr/local/bin/wx-service-env.sh' \
+        'exec /usr/local/bin/keep-wechat-visible.sh' \
         > /etc/services.d/wetypex-watchdog/run; \
     chmod +x /etc/services.d/wetypex-bridge/run /etc/services.d/wetypex-watchdog/run; \
     touch /etc/services.d/wetypex-bridge/respawn /etc/services.d/wetypex-watchdog/respawn; \
     touch /etc/services.d/wetypex-bridge/xvnc.dep /etc/services.d/wetypex-bridge/dbus.dep; \
-    touch /etc/services.d/wetypex-watchdog/xvnc.dep
+    touch /etc/services.d/wetypex-watchdog/xvnc.dep; \
+    touch /etc/services.d/app/wetypex-bridge.dep /etc/services.d/app/wetypex-watchdog.dep; \
+    touch /etc/services.d/default/wetypex-bridge.dep /etc/services.d/default/wetypex-watchdog.dep
 
 # 注入 IME 环境变量 + 禁用 jlesage 的主机剪贴板同步（与 /clip 桥冲突）
 RUN set-cont-env GTK_IM_MODULE fcitx \

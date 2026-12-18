@@ -121,11 +121,18 @@ def set_framebuffer(width, height):
     if screen_size() == (width, height):
         maximize_wechat(width, height)
         return True
-    proc = subprocess.run(
-        ["xrandr", "--fb", f"{width}x{height}"], env=xenv(),
-        capture_output=True, timeout=5,
-    )
-    if proc.returncode != 0:
+    # Xvnc may accept the HTTP request just before RandR is ready; retry
+    # briefly so the first browser fit does not fail silently.
+    proc = None
+    for _ in range(10):
+        proc = subprocess.run(
+            ["xrandr", "--fb", f"{width}x{height}"], env=xenv(),
+            capture_output=True, timeout=5,
+        )
+        if proc.returncode == 0:
+            break
+        time.sleep(0.4)
+    if proc is None or proc.returncode != 0:
         return False
     time.sleep(0.35)
     maximize_wechat(width, height)
@@ -140,22 +147,24 @@ def set_wetypex():
     env["DBUS_SESSION_BUS_ADDRESS"] = bus
     env["XDG_RUNTIME_DIR"] = str(Path.home() / ".local/share/wechat-web/run")
     try:
-        subprocess.run(["fcitx5-remote", "-s", "wetypex"], env=env,
-                       capture_output=True, timeout=2)
-        out = subprocess.check_output(["fcitx5-remote", "-n"], env=env,
-                                       timeout=2).decode().strip()
-        if out != "wetypex":
-            subprocess.run(
-                ["dbus-send", "--session", "--print-reply",
-                 "--dest=org.fcitx.Fcitx5", "/controller",
-                 "org.fcitx.Fcitx.Controller1.SetCurrentIM", "string:wetypex"],
-                env=env, capture_output=True, timeout=2,
-            )
-            out = subprocess.check_output(["fcitx5-remote", "-n"], env=env,
-                                           timeout=2).decode().strip()
-        return out
+        res = subprocess.run(["fcitx5-remote", "-s", "wetypex"], env=env,
+                             capture_output=True, timeout=2)
+        if res.returncode == 0:
+            return "wetypex"
     except Exception:
-        return None
+        pass
+    try:
+        res = subprocess.run(
+            ["dbus-send", "--session", "--print-reply",
+             "--dest=org.fcitx.Fcitx5", "/controller",
+             "org.fcitx.Fcitx.Controller1.SetCurrentIM", "string:wetypex"],
+            env=env, capture_output=True, timeout=2,
+        )
+        if res.returncode == 0:
+            return "wetypex"
+    except Exception:
+        pass
+    return None
 
 
 class Handler(BaseHTTPRequestHandler):

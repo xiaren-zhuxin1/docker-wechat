@@ -6,7 +6,14 @@ services:
       dockerfile: Dockerfile
     container_name: wechat_container
     hostname: wechat
+    # WeChat 与 WeTypeX 的 bubblewrap 沙箱都需要容器具备 user-namespace 权限；
+    # 与上游 RICwang/docker-wechat 一致，默认使用 privileged。请务必保留
+    # Web 认证，不要把端口直接暴露到公网。
+    privileged: true
     environment:
+      - USER_ID=0
+      - GROUP_ID=0
+      - HOME=/root
       - LANG=zh_CN.UTF-8
       - TZ=Asia/Shanghai
       - VNC_PASSWORD=${VNC_PASSWORD:?set VNC_PASSWORD in .env}
@@ -17,6 +24,7 @@ services:
       - WEB_AUTHENTICATION_USERNAME=${WEB_USER:-wechat}
       - WEB_AUTHENTICATION_PASSWORD=${WEB_PASSWORD:?set WEB_PASSWORD in .env}
       - WECHAT_CLIP_PORT=6090
+      - WETYPEX_WAIT_DOWNLOAD=${WETYPEX_WAIT_DOWNLOAD:-0}
     ports:
       # Web GUI（SECURE_CONNECTION=1 时为 HTTPS；HTTP 会重定向）
       - "5800:5800"
