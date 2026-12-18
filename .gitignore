@@ -1,5 +1,4 @@
 config/
 .env
-packages/*.deb
 __pycache__/
 *.pyc

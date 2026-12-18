@@ -1,15 +1,15 @@
 # WeTypeX 适配层 deb
 
-本目录不跟踪 `.deb` 文件。构建镜像前请手动放入适配层包：
+本目录附带经过校验的 WeTypeX 适配层包（仅适配层，不含腾讯原版运行时）：
 
-```bash
-# 从已安装 WeTypeX 的机器获取（与 ~/.cache/fcitx5-wetypex/updates/ 下自动下载的一致）
-cp ~/.cache/fcitx5-wetypex/updates/fcitx5-wetypex_*_amd64.deb packages/
-
-# 校验（3.0.3.697-3 amd64）
-sha256sum packages/fcitx5-wetypex_3.0.3.697-3_amd64.deb
-# 2370801d28f0b210265a4739873d8a7089f2f2e9499051a7cd078caf911bc03c
+```text
+fcitx5-wetypex_3.0.3.697-3_amd64.deb
+sha256 2370801d28f0b210265a4739873d8a7089f2f2e9499051a7cd078caf911bc03c
 ```
+
+- 许可：适配层为 MIT（包内 `/usr/share/licenses/fcitx5-wetypex/` 含 LICENSE/NOTICE）；
+- 腾讯原版运行时不在包内，容器首次启动时通过 `fcitx5-wetypex-setup --download --accept-upstream-license` 下载；
+- 更新/替换：从 WeTypeX 上游获取新的 `.deb` 覆盖本文件，或构建时使用 `WETYPEX_DEB_URL` / `WETYPEX_DEB_SHA256`。
 
 - `Dockerfile` 在 `packages/` 里找到匹配 `TARGETARCH` 的 deb 时安装 WeTypeX；
 - 找不到时可用 `--build-arg WETYPEX_DEB_URL=<amd64 deb URL>`（可选配合

@@ -96,7 +96,7 @@ https://youtu.be/1zqcNArcZBA
 ## 新增
 
 1. **WeTypeX 中文输入法（amd64）**
-   - 构建时安装 `fcitx5-wetypex` deb（`packages/` 目录，不入库，见 `packages/README.md`）；
+   - 构建时安装 `fcitx5-wetypex` deb（仓库 `packages/` 内附 3.0.3.697-3 amd64 适配层，MIT 许可；见 `packages/README.md`）；
    - arm64 构建自动回退到 Fcitx5 拼音；
    - WeTypeX 官方运行时不随镜像分发，容器首次启动经 `fcitx5-wetypex-setup` 从腾讯官方渠道下载，缓存到 `/config` 持久卷；
    - `Ctrl+Space` 切换热键禁用，WeTypeX 内部用 `Shift` 切中/英，避免双候选。
@@ -135,13 +135,11 @@ https://youtu.be/1zqcNArcZBA
 ```bash
 cp .env.example .env   # 填 VNC_PASSWORD / WEB_PASSWORD
 mkdir -p config
-# 需要 WeTypeX（amd64）时，先把 fcitx5-wetypex deb 放进 packages/，见 packages/README.md
 docker compose up -d --build
 # 浏览器打开 https://<主机>:5800/
 ```
 
-> `packages/` 内的 deb 不在 git 跟踪范围内；没有放入 deb 时构建会自动回退到 Fcitx5 拼音，镜像仍可启动。
-> 也可以用 `docker compose build --build-arg WETYPEX_DEB_URL=<deb URL>`（或 `docker build --build-arg ...`）在构建时下载并校验 WeTypeX deb（SHA-256 默认已写入 Dockerfile，可用 `WETYPEX_DEB_SHA256` 覆盖）。
+> `packages/` 内已附 `fcitx5-wetypex_3.0.3.697-3_amd64.deb`（仅适配层，不含腾讯原版运行时）。arm64 或想换版本时，可删除它并改用 `--build-arg WETYPEX_DEB_URL=<deb URL>`，或用 `WETYPEX_DEB_SHA256` 覆盖校验值；没有可用 deb 时构建会自动回退到 Fcitx5 拼音，镜像仍可启动。
 > 首次启动时 WeTypeX 会从官方渠道下载运行时（约 386 MB）到 `/config`，网络不可用时会自动回退拼音。
 
 浏览器所在电脑请切到系统英文键盘（macOS ABC / Windows US），中文输入交给页面里的 WeTypeX。
