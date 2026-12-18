@@ -154,6 +154,7 @@ docker compose up -d --build
 ## 已知风险与排查
 
 - **首次启动与运行时下载**：WeTypeX 运行时约 386 MB，容器首次启动会在后台从腾讯官方渠道下载；首次启动先用 Fcitx5 拼音，下载完成后重启容器即可切到 WeTypeX。设置 `WETYPEX_WAIT_DOWNLOAD=1` 可让启动等待下载完成（网络慢时会延迟微信启动）。
+- **登录二维码卡在转圈**：极少数情况下微信首次启动时登录会话建立失败，二维码区域一直转圈不渲染。本镜像自带 `wetypex-login-watchdog` 服务：登录窗（280×380）存在超过 3 分钟且未登录时，自动重启微信进程（s6 会立刻拉起新会话），1 小时内最多重启 3 次（`WETY_LOGIN_RESTART_MAX` / `WETY_LOGIN_RESTART_WINDOW` 可调），不影响已登录状态。
 - **WeTypeX 沙箱权限**：`docker compose logs` 中出现 `bwrap: Creating new namespace failed: Operation not permitted`（或 `last-runtime-check.log` 里出现）时，说明容器缺少 user namespace 权限；请使用 `privileged: true`（本仓库 compose 默认已设置，上游亦如此）。仅 `seccomp:unconfined` 在部分内核/AppArmor 组合上还不够。日志出现 `[start-im] input method profile: wetypex` 才表示 WeTypeX 已启用；否则会回退到 `pinyin`。
 - **剪贴板**：本 fork 默认关闭 jlesage 的原生文本剪贴板同步，改用 `/clip` `/paste` 桥；若桥不可用，可删除 `WEB_HOST_CLIPBOARD_SYNC=0` 并临时移除注入脚本中的 Ctrl+C/Ctrl+V 监听。
 - **noVNC 版本**：注入脚本针对 jlesage `baseimage-gui:ubuntu-22.04-v4` 的 noVNC 1.7.0 页面测试；基础镜像升级后应重新检查 `patch-novnc.py` 的输出。

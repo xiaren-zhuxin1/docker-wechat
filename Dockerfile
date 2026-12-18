@@ -78,12 +78,14 @@ COPY scripts/start-im.sh /usr/local/bin/start-im.sh
 COPY scripts/clipboard-api.py /usr/local/bin/clipboard-api.py
 COPY scripts/keep-wechat-visible.sh /usr/local/bin/keep-wechat-visible.sh
 COPY scripts/wx-service-env.sh /usr/local/bin/wx-service-env.sh
+COPY scripts/wetypex-login-watchdog.sh /usr/local/bin/wetypex-login-watchdog.sh
 RUN set -eux; \
     chmod +x /usr/local/bin/start-im.sh \
              /usr/local/bin/clipboard-api.py \
              /usr/local/bin/keep-wechat-visible.sh \
-             /usr/local/bin/wx-service-env.sh; \
-    mkdir -p /etc/services.d/wetypex-bridge /etc/services.d/wetypex-watchdog; \
+             /usr/local/bin/wx-service-env.sh \
+             /usr/local/bin/wetypex-login-watchdog.sh; \
+    mkdir -p /etc/services.d/wetypex-bridge /etc/services.d/wetypex-watchdog /etc/services.d/wetypex-login-watchdog; \
     printf '%s\n' '#!/bin/sh' \
         '. /usr/local/bin/wx-service-env.sh' \
         'exec /usr/bin/python3 /usr/local/bin/clipboard-api.py' \
@@ -92,12 +94,21 @@ RUN set -eux; \
         '. /usr/local/bin/wx-service-env.sh' \
         'exec /usr/local/bin/keep-wechat-visible.sh' \
         > /etc/services.d/wetypex-watchdog/run; \
-    chmod +x /etc/services.d/wetypex-bridge/run /etc/services.d/wetypex-watchdog/run; \
-    touch /etc/services.d/wetypex-bridge/respawn /etc/services.d/wetypex-watchdog/respawn; \
+    printf '%s\n' '#!/bin/sh' \
+        '. /usr/local/bin/wx-service-env.sh' \
+        'exec /usr/local/bin/wetypex-login-watchdog.sh' \
+        > /etc/services.d/wetypex-login-watchdog/run; \
+    chmod +x /etc/services.d/wetypex-bridge/run /etc/services.d/wetypex-watchdog/run \
+             /etc/services.d/wetypex-login-watchdog/run; \
+    touch /etc/services.d/wetypex-bridge/respawn /etc/services.d/wetypex-watchdog/respawn \
+          /etc/services.d/wetypex-login-watchdog/respawn; \
     touch /etc/services.d/wetypex-bridge/xvnc.dep /etc/services.d/wetypex-bridge/dbus.dep; \
     touch /etc/services.d/wetypex-watchdog/xvnc.dep; \
-    touch /etc/services.d/app/wetypex-bridge.dep /etc/services.d/app/wetypex-watchdog.dep; \
-    touch /etc/services.d/default/wetypex-bridge.dep /etc/services.d/default/wetypex-watchdog.dep
+    touch /etc/services.d/wetypex-login-watchdog/xvnc.dep; \
+    touch /etc/services.d/app/wetypex-bridge.dep /etc/services.d/app/wetypex-watchdog.dep \
+          /etc/services.d/app/wetypex-login-watchdog.dep; \
+    touch /etc/services.d/default/wetypex-bridge.dep /etc/services.d/default/wetypex-watchdog.dep \
+          /etc/services.d/default/wetypex-login-watchdog.dep
 
 # 注入 IME 环境变量 + 禁用 jlesage 的主机剪贴板同步（与 /clip 桥冲突）
 RUN set-cont-env GTK_IM_MODULE fcitx \
