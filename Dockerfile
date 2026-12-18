@@ -59,7 +59,9 @@ RUN set -eux; \
     python3 /usr/local/bin/patch-novnc.py /opt/noVNC /opt/noVNC/wetypex-widgets.html; \
     rm -f /opt/noVNC/wetypex-widgets.html; \
     sed -i '/include \/var\/tmp\/nginx\/term\[\.\]conf;/a\	include /var/tmp/nginx/wetypex.conf;' \
-        /opt/base/etc/nginx/default_site.conf
+        /opt/base/etc/nginx/default_site.conf; \
+    grep -q 'window.__wxUI = UI;' /opt/noVNC/index.html; \
+    grep -q 'include /var/tmp/nginx/wetypex.conf;' /opt/base/etc/nginx/default_site.conf
 
 # ─── 启动脚本：dbus + fcitx5 + WeTypeX profile + wechat ────────────────
 COPY scripts/start-im.sh /usr/local/bin/start-im.sh
